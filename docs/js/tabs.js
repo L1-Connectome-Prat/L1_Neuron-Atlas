@@ -1,11 +1,13 @@
-// Tab switching for the atlas: Anatomy, Compartment Connectivity, Lineage
-// Innervation. The heatmap tabs are loaded the first time they are opened.
+// Tab switching for the atlas: Anatomy, Neuron Explorer, Compartment
+// Connectivity, Lineage Innervation. The tabs after Anatomy are loaded the
+// first time they are opened.
 
-const TABS    = ["anatomy", "connectivity", "innervation"];
+const TABS    = ["anatomy", "explorer", "connectivity", "innervation"];
 const VERSION = new URL(import.meta.url).search;
 const $       = (id) => document.getElementById(id);
 
-let matrix = null;
+let matrix   = null;
+let explorer = null;
 const mounted = new Set();
 
 
@@ -44,10 +46,21 @@ async function show(tab) {
     return;
   }
 
+  const link = { getParam, setParams };
+
+  if (tab === "explorer") {
+    if (!explorer) {
+      explorer = await import(`./explorer.js${VERSION}`);
+      await explorer.mount(link);
+    } else {
+      explorer.refresh();
+    }
+    return;
+  }
+
   if (!matrix) matrix = await import(`./matrix.js${VERSION}`);
   if (!mounted.has(tab)) {
     mounted.add(tab);
-    const link = { getParam, setParams };
     await (tab === "connectivity" ? matrix.mountConnectivity(link) : matrix.mountInnervation(link));
   } else {
     matrix.refresh(tab);

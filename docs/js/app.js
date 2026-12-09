@@ -208,6 +208,7 @@ function groupKey(n) {
     return n.category === "Diff" ? `C:${n.acronym}` : "S:all";
   }
   const c = n.cluster ?? "NA";
+  if (state.colorby === "instance") return `I:${n.category[0]}:${c}${n.instance ?? ""}`;
   return n.category === "Diff" ? `D:${c}` : `S:${c}`;
 }
 
@@ -236,6 +237,19 @@ function buildGroups() {
       let color = t.cluster == null ? NA_SU_COLOR : paletteColor(t.cluster - 1);
       if (both && t.cluster != null) color = pastel(color);
       groups.push({ key, label: t.label, color, section: "SU", su: true });
+    }
+  } else if (state.colorby === "instance") {
+    // One palette color per left-right pair, in type order
+    let i = 0;
+    for (const cat of ["Diff", "SU"]) {
+      for (const t of lineageInfo.instances?.[cat] || []) {
+        const key = `I:${cat[0]}:${t.cluster ?? "NA"}${t.instance ?? ""}`;
+        if (!present.has(key)) continue;
+        const su  = cat === "SU";
+        let color = t.cluster == null ? (su ? NA_SU_COLOR : NA_DIFF_COLOR) : paletteColor(i++);
+        if (su && both && t.cluster != null) color = pastel(color);
+        groups.push({ key, label: t.label, color, section: cat, su });
+      }
     }
   } else {
     let i = 0;
@@ -819,17 +833,39 @@ function renderTree() {
 // ---------------------------------------------------------------------------
 // Legend
 
+// Long lists (instances) get a filter; All / None then act on the matches
+const LEGEND_FILTER_MIN = 12;
+
+function legendMatches() {
+  const q = $("legend-filter").value.trim().toLowerCase();
+  if (!q || groupList.length <= LEGEND_FILTER_MIN) return groupList;
+  return groupList.filter((g) => g.label.toLowerCase().includes(q));
+}
+
+function resetLegendFilter() {
+  $("legend-filter").value = "";
+}
+
 function renderLegend() {
   const body   = $("legend-body");
   const hidden = new Set(state.hidden);
   body.innerHTML = "";
   $("legend").hidden = groupList.length === 0;
-  $("legend-title").textContent = { type: "Types", class: "Classes", lineage: "Lineage" }[state.colorby];
+  $("legend-filter").hidden = groupList.length <= LEGEND_FILTER_MIN;
+  const shown = legendMatches();
+  $("legend-title").textContent = { type: "Types", instance: "Instances", class: "Classes", lineage: "Lineage" }[state.colorby];
 
   let section = null;
   const sections = new Set(groupList.map((g) => g.section)).size > 1;
 
-  for (const g of groupList) {
+  if (!shown.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "No matches";
+    body.append(p);
+  }
+
+  for (const g of shown) {
     if (sections && g.section !== section) {
       section = g.section;
       const h = document.createElement("div");
@@ -921,7 +957,7 @@ function hover(e) {
   const g = groupMats.get(groupKey(n))?.group;
   tip.innerHTML = `<b></b><div class="dim"></div><div></div>`;
   tip.children[0].textContent = n.name;
-  tip.children[1].textContent = `${n.category} · ${n.hemisphere} · Type ${n.cluster_raw} · ${n.acronym}`;
+  tip.children[1].textContent = `${n.category} · ${n.hemisphere} · Type ${n.cluster_raw}${n.instance ?? ""} · ${n.acronym}`;
   tip.children[2].textContent = n.identifier !== "NA" ? n.identifier : (g ? g.label : "");
   tip.hidden = false;
 
@@ -1088,7 +1124,7 @@ function scheduleHash() {
 }
 
 // Keys owned by the other tabs, carried over when this tab writes the link
-const SHARED_KEYS = ["tab", "lvl", "lin", "ilvl", "ireg"];
+const SHARED_KEYS = ["tab", "lvl", "lin", "ilvl", "ireg", "q", "qk", "xf", "eye", "ecs"];
 
 function writeHash() {
   const p   = new URLSearchParams();
@@ -1206,13 +1242,14 @@ function bindControls() {
     state.hidden     = [];
     state.groupStyle = {};
     closePicker();
+    resetLegendFilter();
     loadNeurons();
     scheduleHash();
   });
 
   syncers.push(bindSeg("hemi", "hemi", () => { loadNeurons(); }));
   syncers.push(bindSeg("cat", "cat", () => { state.hidden = []; closePicker(); syncTractInput(); loadNeurons(); }));
-  syncers.push(bindSeg("colorby", "colorby", () => { state.hidden = []; closePicker(); if (lineageInfo) applyStyles(); }));
+  syncers.push(bindSeg("colorby", "colorby", () => { state.hidden = []; closePicker(); resetLegendFilter(); if (lineageInfo) applyStyles(); }));
 
   $("views").addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -1267,8 +1304,16 @@ function bindControls() {
 
   $("comp-clear").addEventListener("click", () => { state.comps = []; syncCompartments(); });
 
-  $("legend-all").addEventListener("click", () => { state.hidden = []; applyHidden(); });
-  $("legend-none").addEventListener("click", () => { state.hidden = groupList.map((g) => g.key); applyHidden(); });
+  $("legend-all").addEventListener("click", () => {
+    const show = new Set(legendMatches().map((g) => g.key));
+    state.hidden = state.hidden.filter((k) => !show.has(k));
+    applyHidden();
+  });
+  $("legend-none").addEventListener("click", () => {
+    state.hidden = [...new Set([...state.hidden, ...legendMatches().map((g) => g.key)])];
+    applyHidden();
+  });
+  $("legend-filter").addEventListener("input", () => { closePicker(); renderLegend(); });
 
   $("export-png").addEventListener("click", exportPNG);
   $("export-svg").addEventListener("click", exportSVG);
@@ -1287,6 +1332,7 @@ function bindControls() {
     Object.assign(state, structuredClone(DEFAULTS));
     expanded.clear();
     closePicker();
+    resetLegendFilter();
     syncInputs();
     applyOpacity();
     syncCompartments();

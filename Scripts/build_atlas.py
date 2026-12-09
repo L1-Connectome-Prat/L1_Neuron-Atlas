@@ -152,16 +152,21 @@ def build_context_meshes():
 
 
 #------------------------------------------------------------------------------
-def read_swc(path):
-    """Read an L1 navis SWC into (meta, node table)."""
-    meta = {}
+def read_meta(path):
+    """Read the '# Meta:' header of an L1 navis SWC."""
     with open(path) as fh:
         for line in fh:
             if not line.startswith("#"):
                 break
             if line.startswith("# Meta:"):
-                meta = json.loads(line[len("# Meta:"):])
+                return json.loads(line[len("# Meta:"):])
 
+    return {}
+
+
+def read_swc(path):
+    """Read an L1 navis SWC into (meta, node table)."""
+    meta  = read_meta(path)
     nodes = pd.read_csv(path, sep = r"\s+", comment = "#", header = None,
                         names = ["node_id", "label", "x", "y", "z", "radius", "parent_id"])
 
@@ -188,6 +193,59 @@ def parse_cluster(value):
 def clean(value):
     """Map empty / nan metadata to 'NA'."""
     return "NA" if value in (None, "", "nan") else str(value)
+
+
+def parse_instance(value):
+    """Return the left-right pair letter of an instance, else None."""
+    value = clean(value)
+
+    return None if value == "NA" else value
+
+
+#------------------------------------------------------------------------------
+def build_groups(name, neurons):
+    """
+    Label the type, instance and class groups of one lineage.
+
+    Types are labelled Lineage_Cluster_Acronym. Instances, the left-right pairs
+    within a type, add the pair letter to the cluster (Lineage_03a_Acronym), as
+    in L1_Neuron-Typing; neurons without a pair keep the type label. Classes
+    are the Diff acronyms ordered by their lowest cluster.
+
+    """
+    types     = {}
+    instances = {}
+    for cat in CATEGORIES:
+        members = [n for n in neurons if n["category"] == cat]
+        prefix  = "" if cat == "Diff" else "s"
+        acronym = {}
+        for cluster in {n["cluster"] for n in members}:
+            acr = Counter(n["acronym"] for n in members
+                          if n["cluster"] == cluster and n["acronym"] != "NA").most_common(1)
+            acronym[cluster] = acr[0][0] if acr else "NA"
+
+        def label(cluster, letter = None):
+            tag = "NA" if cluster is None else f"{prefix}{cluster:02d}{letter or ''}"
+            return f"{name}_{tag}" if cat == "SU" else f"{name}_{tag}_{acronym[cluster]}"
+
+        clusters   = sorted(acronym, key = lambda c: (c is None, c or 0))
+        types[cat] = [{"cluster": c, "label": label(c),
+                       "acronyms": sorted({n["acronym"] for n in members if n["cluster"] == c})}
+                      for c in clusters]
+
+        # Pair letters in order, unpaired neurons of a type last
+        pairs          = {(n["cluster"], n["instance"]) for n in members}
+        instances[cat] = [{"cluster": c, "instance": i, "label": label(c, i)}
+                          for c, i in sorted(pairs, key = lambda p: (p[0] is None, p[0] or 0,
+                                                                     p[1] is None, p[1] or ""))]
+
+    first = {}
+    for n in (n for n in neurons if n["category"] == "Diff"):
+        c = n["cluster"] if n["cluster"] is not None else 999
+        first[n["acronym"]] = min(first.get(n["acronym"], 999), c)
+    classes = sorted(first, key = lambda a: (a == "NA", first[a], a))
+
+    return {"types": types, "instances": instances, "classes": classes}
 
 
 #------------------------------------------------------------------------------
@@ -229,6 +287,7 @@ def build_lineage(key):
                     "hemisphere":  hemi,
                     "cluster":     parse_cluster(meta.get("cluster")),
                     "cluster_raw": clean(meta.get("cluster")),
+                    "instance":    parse_instance(meta.get("instance")),
                     "acronym":     clean(meta.get("acronym")),
                     "identifier":  clean(meta.get("identifier")),
                     "name":        meta.get("name", meta["id"]),
@@ -249,31 +308,8 @@ def build_lineage(key):
             files[f"{cat}_{hemi}"] = {"path": f"lineages/{key}/{cat}_{hemi}.bin",
                                       "nodes": int(offset)}
 
-    # Type groups: one per cluster, labelled Lineage_Cluster_Acronym
-    types = {}
-    for cat in CATEGORIES:
-        groups = {}
-        for n in (n for n in neurons if n["category"] == cat):
-            groups.setdefault(n["cluster"], []).append(n["acronym"])
-        types[cat] = []
-        for cluster in sorted(groups, key = lambda c: (c is None, c or 0)):
-            acr    = Counter(a for a in groups[cluster] if a != "NA").most_common(1)
-            acr    = acr[0][0] if acr else "NA"
-            prefix = "" if cat == "Diff" else "s"
-            tag    = "NA" if cluster is None else f"{prefix}{cluster:02d}"
-            label  = f"{name}_{tag}" if cat == "SU" else f"{name}_{tag}_{acr}"
-            types[cat].append({"cluster": cluster, "label": label,
-                               "acronyms": sorted(set(groups[cluster]))})
-
-    # Class groups: Diff acronyms ordered by their lowest cluster
-    first = {}
-    for n in (n for n in neurons if n["category"] == "Diff"):
-        c = n["cluster"] if n["cluster"] is not None else 999
-        first[n["acronym"]] = min(first.get(n["acronym"], 999), c)
-    classes = sorted(first, key = lambda a: (a == "NA", first[a], a))
-
     info = {"name": name, "key": key, "files": files,
-            "types": types, "classes": classes, "neurons": neurons}
+            **build_groups(name, neurons), "neurons": neurons}
 
     build_tracts(info)
 
@@ -348,6 +384,40 @@ def update_tracts():
         print(f"Tracts {info['key']}: {n}")
 
 
+def update_groups():
+    """
+    Re-read the SWC metadata and rewrite each lineage's instances and groups.
+    No geometry is rebuilt.
+
+    """
+    for path in sorted(glob.glob(f"{OUTPUT_DIR}/lineages/*.json")):
+        with open(path) as fh:
+            info = json.load(fh)
+
+        meta = {}
+        for cat in CATEGORIES:
+            for hemi in HEMISPHERES:
+                for swc in glob.glob(f"{SKELETON_DIR}/{cat}_Skeletons/{info['key']}/{hemi}/*.swc"):
+                    m = read_meta(swc)
+                    meta[(cat, hemi, int(m["id"]))] = m
+
+        missing = 0
+        for n in info["neurons"]:
+            m = meta.get((n["category"], n["hemisphere"], n["id"]))
+            missing += m is None
+            n["instance"] = parse_instance(m.get("instance")) if m else None
+
+        neurons = info.pop("neurons")
+        info.update(build_groups(info["name"], neurons))
+        info["neurons"] = neurons
+
+        with open(path, "w") as fh:
+            json.dump(info, fh, separators = (",", ":"))
+
+        n = sum(len(v) for v in info["instances"].values())
+        print(f"Groups {info['key']}: {n} instances" + (f", {missing} neurons without metadata" if missing else ""))
+
+
 def update_context():
     """Rewrite only the context meshes and their manifest entry."""
     path = f"{OUTPUT_DIR}/manifest.json"
@@ -391,5 +461,7 @@ if __name__ == "__main__":
         update_context()
     elif "--tracts-only" in sys.argv:
         update_tracts()
+    elif "--groups-only" in sys.argv:
+        update_groups()
     else:
         main()
