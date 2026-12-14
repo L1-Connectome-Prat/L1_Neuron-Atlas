@@ -708,6 +708,24 @@ async function loadShared() {
   if (!meta) [meta, proj] = await Promise.all([json("meta.json"), json("projections.json")]);
 }
 
+// Back to Level 1 with no kept lineage, for Clear all on the Lineage Explorer.
+// A hidden tab is drawn again when it is next shown (refresh).
+export function reset() {
+  conn.level = "1";
+  inn.level  = "1";
+  inn.region = "brain";
+  inn.pinned = null;
+  if (conn.data) {
+    syncLevel();
+    if (!$("tab-connectivity").hidden) renderConn();
+  }
+  if (inn.data) {
+    syncInn();
+    if (!$("tab-innervation").hidden) renderInn();
+    drawTract(null);
+  }
+}
+
 export function refresh(tab) {
   if (tab === "connectivity" && conn.data) renderConn();
   if (tab === "innervation" && inn.data) renderInn();

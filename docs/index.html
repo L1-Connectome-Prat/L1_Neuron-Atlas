@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=2026-12-08-163602">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-14-133440">
   <script type="importmap">
   {
     "imports": {
@@ -29,21 +29,21 @@
       <span>First-instar <i>Drosophila</i> larval connectome</span>
     </div>
     <nav id="tabs" role="tablist" aria-label="Atlas views">
-      <button role="tab" data-tab="anatomy" aria-label="Anatomy"><span class="long">Anatomy</span><span class="short">Anat.</span></button>
       <button role="tab" data-tab="explorer" aria-label="Neuron Explorer"><span class="long">Neuron Explorer</span><span class="short">Neu.Exp</span></button>
-      <button role="tab" data-tab="connectivity" aria-label="Compartment Connectivity"><span class="long">Compartment Connectivity</span><span class="short">Comp. Conn.</span></button>
-      <button role="tab" data-tab="innervation" aria-label="Lineage Innervation"><span class="long">Lineage Innervation</span><span class="short">L.Inv</span></button>
+      <button role="tab" data-tab="anatomy" aria-label="Lineage Explorer"><span class="long">Lineage Explorer</span><span class="short">Lin.Exp</span></button>
+      <button role="tab" data-tab="innervation" aria-label="Lineage Innervation"><span class="long">Lineage Innervation</span><span class="short">Lin.Inv</span></button>
+      <button role="tab" data-tab="connectivity" aria-label="Compartment Connectivity"><span class="long">Compartment Connectivity</span><span class="short">Comp.Conn</span></button>
     </nav>
     <div class="topbar-actions">
       <button class="about-btn panel-toggle" id="panel-toggle" aria-label="Show controls" aria-expanded="false">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        Controls
+        <span class="long">Controls</span><span class="short">Ctrl</span>
       </button>
-      <button class="about-btn" id="about-open" aria-label="About the atlas">About</button>
+      <button class="about-btn" id="about-open" aria-label="About the atlas"><span class="long">About</span><span class="short">?</span></button>
     </div>
   </header>
 
-  <div id="tab-anatomy" class="tab-view anatomy-view" role="tabpanel">
+  <div id="tab-anatomy" class="tab-view anatomy-view" role="tabpanel" hidden>
   <aside id="panel">
     <div class="drawer-head"><b>Controls</b><button class="link drawer-close" aria-label="Hide controls">✕</button></div>
     <section class="block first">
@@ -190,7 +190,7 @@
   </main>
   </div>
 
-  <div id="tab-explorer" class="tab-view split-view" role="tabpanel" hidden>
+  <div id="tab-explorer" class="tab-view split-view" role="tabpanel">
     <aside class="side-panel">
       <div class="drawer-head"><b>Controls</b><button class="link drawer-close" aria-label="Hide controls">✕</button></div>
       <section class="block first">
@@ -206,9 +206,16 @@
       <section class="block">
         <span class="lbl">Level 1 compartments</span>
         <div class="ex-key" id="ex-key"></div>
+        <p class="hint"><span class="mouse-only">Click</span><span class="touch-only">Tap</span> a compartment's name to show its left and right sides in the 3D view, and its color square to set their opacity.</p>
         <div class="ex-sides" id="ex-sides">
           <span><i></i>Ipsilateral Compartment</span>
           <span><i class="dim"></i>Contralateral Compartment</span>
+        </div>
+      </section>
+
+      <section class="block ex-panel-foot">
+        <div class="row">
+          <button class="btn danger" id="ex-clear-page">Clear</button>
         </div>
       </section>
     </aside>
@@ -220,6 +227,9 @@
       </header>
       <div class="ex-results" id="ex-results"></div>
     </main>
+
+    <div class="ex-split" id="ex-split" role="separator" aria-orientation="vertical" tabindex="0"
+         aria-label="Width of the list and the 3D view" title="Drag to resize · double-click to reset" hidden></div>
 
     <aside class="ex-viewer" id="ex-viewer" hidden>
       <div class="ex-viewer-head">
@@ -301,7 +311,7 @@
 
     <main class="figure-stage">
       <header class="figure-head">
-        <h2>Compartment connectivity</h2>
+        <h2>Compartment Connectivity</h2>
         <p>Directed connection weight from each source compartment (rows) to each target (columns). <span class="mouse-only">Hover a square, or a compartment name to follow its row or column.</span><span class="touch-only">Tap a square to read its weight, or a compartment name to follow its row or column.</span></p>
       </header>
       <div class="figure-body" id="conn-figure"></div>
@@ -344,7 +354,7 @@
 
     <main class="figure-stage">
       <header class="figure-head">
-        <h2>Lineage innervation <span class="chip-level" id="inn-chip">Level 1</span></h2>
+        <h2>Lineage Innervation <span class="chip-level" id="inn-chip">Level 1</span></h2>
         <p>Fraction of each lineage's inputs (PSDs) and outputs (TBars) in every compartment, ipsilateral and contralateral to the lineage. <span class="mouse-only">Hover a lineage to preview its tracts, click to keep it.</span><span class="touch-only">Tap a lineage to keep its tracts in the Controls panel.</span></p>
       </header>
       <div class="figure-body" id="inn-figure"></div>
@@ -353,14 +363,14 @@
 
   <div id="ex-menu" role="dialog" aria-label="Filter a column" hidden></div>
 
-  <div id="ex-picker" class="picker-card" role="dialog" aria-label="Neuron color" hidden>
+  <div id="ex-picker" class="picker-card" role="dialog" aria-label="Neuron color and opacity" hidden>
     <div class="picker-head">
       <b class="picker-title"><span class="swatch" id="ex-picker-dot"></span><span id="ex-picker-title"></span></b>
       <button class="link" id="ex-picker-close" aria-label="Close">✕</button>
     </div>
-    <span class="lbl">Color</span>
-    <div class="picker-swatches" id="ex-picker-swatches"></div>
-    <label class="picker-row">Custom <input type="color" id="ex-picker-color"></label>
+    <span class="lbl picker-color">Color</span>
+    <div class="picker-swatches picker-color" id="ex-picker-swatches"></div>
+    <label class="picker-row picker-color">Custom <input type="color" id="ex-picker-color"></label>
     <label class="lbl" for="ex-picker-alpha">Opacity <output id="ex-picker-alpha-out"></output></label>
     <div class="picker-preview"><span id="ex-picker-preview"></span></div>
     <input type="range" id="ex-picker-alpha" min="0" max="1" step="0.01">
@@ -382,15 +392,15 @@
 
       <span class="lbl">Views</span>
       <dl class="about-views">
-        <dt>Anatomy</dt><dd>The differentiated and SU neurons of each lineage, their tracts, and the neuropil compartments in 3D.</dd>
         <dt>Neuron Explorer</dt><dd>Every neuron by lineage, class, type, instance, bodyId, or moniker, with the share of its inputs and outputs in each Level 1 compartment, and its synapses in 3D.</dd>
-        <dt>Compartment Connectivity</dt><dd>Directed connection weights between compartments at Level 1 and Level 2.</dd>
+        <dt>Lineage Explorer</dt><dd>The differentiated and SU neurons of each lineage, their tracts, and the neuropil compartments in 3D.</dd>
         <dt>Lineage Innervation</dt><dd>The fraction of each lineage's inputs and outputs in every Level 1 and Level 2 compartment, including the SEZ and VNC.</dd>
+        <dt>Compartment Connectivity</dt><dd>Directed connection weights between compartments at Level 1 and Level 2.</dd>
       </dl>
 
       <span class="lbl">Use</span>
       <ul class="about-use">
-        <li>Each view is held in the page address. <b>Copy link</b> on the Anatomy tab records the lineage, colors, and camera; the heatmap tabs record the level and the kept lineage.</li>
+        <li>Each view is held in the page address. <b>Copy link</b> on the Lineage Explorer tab records the lineage, colors, and camera; the heatmap tabs record the level and the kept lineage.</li>
         <li>The color square of a compartment in the tree, or of a group in the legend, sets its color and opacity.</li>
         <li>On phones and tablets, <b>Controls</b> opens the panel.</li>
       </ul>
@@ -405,7 +415,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=2026-12-08-163602"></script>
-  <script type="module" src="js/tabs.js?v=2026-12-08-163602"></script>
+  <script type="module" src="js/tabs.js?v=2026-12-14-133440"></script>
 </body>
 </html>

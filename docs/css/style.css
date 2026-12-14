@@ -79,7 +79,7 @@ body {
 }
 
 #tabs button:hover { color: var(--text); }
-#tabs .short { display: none; }
+#tabs .short, .topbar-actions .short { display: none; }
 
 #tabs button[aria-selected="true"] {
   background: var(--bg);
@@ -785,8 +785,15 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
   font-size: 12px;
 }
 
-.ex-key-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.ex-key-item i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.ex-key-item { display: flex; align-items: center; gap: 1px; min-width: 0; margin: -2px -4px; }
+.ex-key-item button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.ex-key-sw { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; }
+.ex-key-sw:hover { background: #e3e6eb; }
+.ex-key-sw i { width: 10px; height: 10px; border-radius: 2px; }
+.ex-key-name { min-width: 0; padding: 1px 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-key-name:hover { background: var(--panel); }
+.ex-key-item.on .ex-key-name { background: var(--accent-bg); font-weight: 600; }
+#ex-picker.alpha-only .picker-color { display: none; }
 .ex-sides { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; color: var(--muted); font-size: 11.5px; }
 .ex-sides span { display: flex; align-items: center; gap: 7px; }
 .ex-sides i { width: 18px; height: 5px; border-radius: 1px; flex: none; }
@@ -977,7 +984,7 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
 .ex-example i { font-style: normal; color: var(--muted); font-size: 11px; }
 
 .ex-viewer {
-  width: clamp(320px, 31vw, 540px);
+  width: var(--ex-viewer-w, clamp(320px, 31vw, 540px));
   flex: none;
   display: flex;
   flex-direction: column;
@@ -986,6 +993,35 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
 }
 
 .ex-viewer[hidden] { display: none; }
+
+/* Divider between the list and the 3D view; dragging it sets --ex-viewer-w */
+.ex-split {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 9px;
+  margin: 0 -5px 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ex-split::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background .15s;
+}
+.ex-split:hover::after, .ex-split:focus-visible::after, .ex-split.dragging::after { width: 2px; left: 3px; background: var(--accent); }
+.ex-split:focus { outline: none; }
+.ex-split[hidden], #tab-explorer.list-closed .ex-split { display: none; }
+body.ex-resizing { cursor: col-resize; user-select: none; }
+
+#tab-explorer .side-panel { display: flex; flex-direction: column; }
+.ex-panel-foot { margin-top: auto; padding-top: 16px; }
+.ex-panel-foot .btn { flex: 1; }
 
 .ex-viewer-head {
   display: flex;
@@ -1023,12 +1059,12 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   pointer-events: auto;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .ex-shown-item .text { display: flex; flex-direction: column; min-width: 0; }
 .ex-shown-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-shown-item .meta { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ex-shown-item .meta { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 
 #ex-status {
   position: absolute;
@@ -1135,8 +1171,8 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
    slides in from the left over it, opened by Controls in the top bar */
 @media (max-width: 1024px) {
   body { height: 100dvh; }
-  #tabs .long { display: none; }
-  #tabs .short { display: inline; }
+  #tabs .long, .topbar-actions .long { display: none; }
+  #tabs .short, .topbar-actions .short { display: inline; }
   .panel-toggle { display: inline-flex; }
 
   .tab-view { position: relative; }
@@ -1196,6 +1232,7 @@ button.swatch:hover { outline: 2px solid var(--accent-bg); }
   }
 
   #tab-explorer.list-closed .ex-viewer { left: 0; width: auto; box-shadow: none; }
+  .ex-split { display: none; }
 }
 
 @media (max-width: 760px) {

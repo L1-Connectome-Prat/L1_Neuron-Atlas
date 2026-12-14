@@ -26,6 +26,7 @@ const OUTPUT_COLOR  = "#e0352b";
 const BRAIN_COLOR   = "#9aa0a8";
 const KEY_SAMPLE    = "#6b7484";
 const BRAIN_OPACITY = 0.1;
+const COMP_OPACITY  = 0.18;
 const LINE_WIDTH    = 1.5;
 const DOT_SIZE      = 3;
 const CAM_DIST      = 800;
@@ -54,7 +55,7 @@ const VIEWS = {
 // ---------------------------------------------------------------------------
 // State
 
-const state = { q: "", qk: "", page: 0, eye: [], filters: {}, style: {}, dot: DOT_SIZE, listClosed: false };
+const state = { q: "", qk: "", page: 0, eye: [], filters: {}, style: {}, comps: [], cstyle: {}, dot: DOT_SIZE, listClosed: false };
 
 let link      = null;
 let index     = null;
@@ -63,6 +64,7 @@ let byId      = new Map();
 let groups    = new Map();
 let groupList = [];
 let palette   = [];
+let manifest  = null;
 
 const cache = new Map();
 
@@ -410,6 +412,7 @@ function bar(n, which) {
   let total = 0;
   for (let k = 1; k < flat.length; k += 2) total += flat[k];
   for (let k = 0; k < flat.length; k += 2) {
+    if (!flat[k + 1]) continue;
     const seg  = flat[k];
     const comp = index.colors[seg >> 1];
     const s    = h("span");
@@ -485,14 +488,55 @@ function bindTips() {
 function renderKey() {
   $("ex-key").replaceChildren(...index.compartments.map((c, i) => {
     const item = h("span", "ex-key-item");
-    const sw   = h("i");
-    sw.style.background = index.colors[i];
-    item.append(sw, c);
+    const sw   = h("button", "ex-key-sw");
+    const dot  = h("i");
+    const name = h("button", "ex-key-name", c);
+    item.dataset.comp = c;
+    dot.style.background = index.colors[i];
+    sw.append(dot);
+    sw.setAttribute("aria-label", `Opacity of ${c} in the 3D view`);
+    sw.title = `Opacity of ${c} in the 3D view`;
+    item.append(sw, name);
     return item;
   }));
+  paintKey();
   const sides = $("ex-sides").querySelectorAll("i");
   sides[0].style.background = KEY_SAMPLE;
   sides[1].style.background = dim(KEY_SAMPLE);
+}
+
+
+// The name of a compartment in the key shows its left and right sides in the
+// 3D view; its color square sets their opacity. The bars keep the atlas colors.
+function paintKey() {
+  $("ex-key").querySelectorAll(".ex-key-item").forEach((item) => {
+    const on   = state.comps.includes(item.dataset.comp);
+    const name = item.querySelector(".ex-key-name");
+    item.classList.toggle("on", on);
+    name.setAttribute("aria-pressed", on);
+    name.title = on ? "Remove from the 3D view" : "Show the left and right sides in the 3D view";
+  });
+}
+
+function toggleComp(c) {
+  const i = state.comps.indexOf(c);
+  if (i >= 0) { state.comps.splice(i, 1); delete state.cstyle[c]; }
+  else state.comps.push(c);
+  if (picked("c", c)) closePicker();
+  writeLink();
+  syncViewer();
+}
+
+function bindKey() {
+  $("ex-key").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const c = b.parentElement.dataset.comp;
+    if (b.classList.contains("ex-key-name")) { toggleComp(c); return; }
+    if (picked("c", c)) { closePicker(); return; }
+    if (!state.comps.includes(c)) toggleComp(c);
+    openPicker({ kind: "c", id: c }, b);
+  });
 }
 
 
@@ -615,12 +659,14 @@ function writeLink() {
   const style = Object.entries(state.style)
                       .filter(([id]) => state.eye.includes(+id))
                       .map(([id, v]) => `${id}~${(v.c || "").replace("#", "")}~${v.a ?? ""}`);
+  const comps = state.comps.map((c) => (state.cstyle[c] ? `${c}~${state.cstyle[c].a}` : c));
   link.setParams({
     q:   state.q || null,
     qk:  state.q && state.qk !== "all" ? state.qk : null,
     xf:  Object.keys(state.filters).length ? JSON.stringify(state.filters) : null,
     eye: state.eye.length ? state.eye.join(",") : null,
     ecs: style.length ? style.join(",") : null,
+    ecp: comps.length ? comps.join(",") : null,
   });
 }
 
@@ -640,6 +686,13 @@ function readLink() {
     if (/^[0-9a-f]{6}$/i.test(c)) v.c = `#${c}`;
     if (a !== undefined && a !== "") v.a = Math.min(1, Math.max(0, +a));
     state.style[id] = v;
+  }
+
+  for (const item of (link.getParam("ecp") || "").split(",").filter(Boolean)) {
+    const [c, a] = item.split("~");
+    if (!index.compartments.includes(c) || state.comps.includes(c)) continue;
+    state.comps.push(c);
+    if (a !== undefined && a !== "" && !isNaN(+a)) state.cstyle[c] = { a: Math.min(1, Math.max(0, +a)) };
   }
   input.value = state.q;
 }
@@ -662,6 +715,11 @@ const baseColor = (id) => NEURON_COLORS[state.eye.indexOf(id) % NEURON_COLORS.le
 const colorOf   = (id) => state.style[id]?.c ?? baseColor(id);
 const alphaOf   = (id) => state.style[id]?.a ?? 1;
 
+// Compartments keep their atlas color, the same on both sides; only the opacity changes
+const compColorOf = (c) => index.colors[index.compartments.indexOf(c)];
+const compAlphaOf = (c) => state.cstyle[c]?.a ?? COMP_OPACITY;
+const compsDrawn  = new Map();
+
 function paintEye(tr, id) {
   const on  = state.eye.includes(id);
   const eye = tr.querySelector(".ex-eye");
@@ -680,7 +738,7 @@ function toggleEye(id) {
   const i = state.eye.indexOf(id);
   if (i >= 0) { state.eye.splice(i, 1); delete state.style[id]; }
   else state.eye.push(id);
-  if (pickerId === id) closePicker();
+  if (picked("n", id)) closePicker();
   writeLink();
   syncViewer();
 }
@@ -750,7 +808,7 @@ function setView(name) {
 }
 
 async function loadBrain() {
-  const manifest = await fetchData("manifest.json");
+  manifest       = await fetchData("manifest.json");
   const brain    = manifest.context.brain;
   palette        = manifest.palette;
   center.set(...brain.center);
@@ -877,6 +935,57 @@ function removeNeuron(id) {
   dirty = true;
 }
 
+function meshFromBuffer(buf, s, material) {
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.BufferAttribute(new Float32Array(buf, 0, s.nv * 3), 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, s.nv * 12, s.nf * 3), 1));
+  geom.computeVertexNormals();
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+// Both sides share one material, so they always take the same color
+async function drawComp(c) {
+  const comp = manifest.compartments.find((p) => p.id === c);
+  if (!comp) return;
+  const sides = [comp.sides.Left, comp.sides.Right];
+  const bufs  = await Promise.all(sides.map((s) => fetchData(s.file, "buffer")));
+  if (!state.comps.includes(c) || compsDrawn.has(c)) return;
+
+  const material = new THREE.MeshLambertMaterial({
+    color: compColorOf(c), transparent: true, opacity: compAlphaOf(c), depthWrite: false, side: THREE.DoubleSide,
+  });
+  const group = new THREE.Group();
+  sides.forEach((s, k) => group.add(meshFromBuffer(bufs[k], s, material)));
+  scene.add(group);
+  compsDrawn.set(c, { group, material });
+  applyCompStyle(c);
+}
+
+function removeComp(c) {
+  const d = compsDrawn.get(c);
+  if (!d) return;
+  scene.remove(d.group);
+  d.group.traverse((o) => o.geometry?.dispose());
+  d.material.dispose();
+  compsDrawn.delete(c);
+  dirty = true;
+}
+
+function applyCompStyle(c) {
+  const d = compsDrawn.get(c);
+  if (!d) return;
+  const a = compAlphaOf(c);
+  const transparent = a < 1;
+  if (d.material.transparent !== transparent) d.material.needsUpdate = true;
+  d.material.color.set(compColorOf(c));
+  d.material.transparent = transparent;
+  d.material.opacity     = a;
+  d.material.depthWrite  = !transparent;
+  dirty = true;
+}
+
 function applyStyle(id) {
   const d = drawn.get(id);
   if (!d) return;
@@ -894,16 +1003,22 @@ function applyStyle(id) {
 
 function recolor() {
   for (const id of drawn.keys()) applyStyle(id);
+  for (const c of compsDrawn.keys()) applyCompStyle(c);
 }
 
 let sceneReady = null;
+let freshView  = false;
+
+const anyShown = () => state.eye.length > 0 || state.comps.length > 0;
 
 async function syncViewer() {
   paintEyes();
-  viewer.hidden = !state.eye.length;
+  paintKey();
+  viewer.hidden = !anyShown();
   setListClosed(state.listClosed);
-  if (!state.eye.length) {
+  if (!anyShown()) {
     for (const id of [...drawn.keys()]) removeNeuron(id);
+    for (const c of [...compsDrawn.keys()]) removeComp(c);
     renderShown();
     return;
   }
@@ -911,15 +1026,17 @@ async function syncViewer() {
   initScene();
   if (!sceneReady) sceneReady = loadBrain().then(() => { resize(); setView("frontal"); });
   resize();
+  if (freshView) { freshView = false; sceneReady.then(() => setView("frontal")); }
 
   for (const id of [...drawn.keys()]) if (!state.eye.includes(id)) removeNeuron(id);
+  for (const c of [...compsDrawn.keys()]) if (!state.comps.includes(c)) removeComp(c);
   recolor();
   renderShown();
 
   status("Loading…");
   try {
     await sceneReady;
-    await Promise.all(state.eye.map(drawNeuron));
+    await Promise.all([...state.eye.map(drawNeuron), ...state.comps.map(drawComp)]);
     status("");
   } catch (err) {
     status(`Failed to load: ${err.message}`);
@@ -931,10 +1048,11 @@ function status(msg) {
   $("ex-status").textContent = msg || "";
 }
 
+// The 3D legend lists the neurons only; the compartments are marked in the key
 function renderShown() {
-  const box = $("ex-shown");
-  box.replaceChildren(...state.eye.map((id) => {
+  $("ex-shown").replaceChildren(...state.eye.map((id) => {
     const n    = byId.get(id);
+    const side = n.hemi === "L" ? "Left" : "Right";
     const item = h("div", "ex-shown-item");
     const sw   = h("button", "legend-swatch swatch-btn");
     const dash = h("span", "dash");
@@ -943,23 +1061,23 @@ function renderShown() {
     sw.append(dash);
     sw.title = `Color / opacity of ${id}`;
     sw.setAttribute("aria-label", `Color and opacity of neuron ${id}`);
-    sw.onclick = () => (pickerId === id ? closePicker() : openPicker(id, sw));
+    sw.onclick = () => (picked("n", id) ? closePicker() : openPicker({ kind: "n", id }, sw));
     const name = h("span", "name", n.instLabel || n.typeLabel);
-    name.title = `${n.instLabel || n.typeLabel} · ${n.hemi === "L" ? "Left" : "Right"}`;
-    const meta = h("span", "meta", `${id} · ${n.hemi === "L" ? "Left" : "Right"}`);
+    name.title = `${n.instLabel || n.typeLabel} · ${side}`;
     const x    = h("button", "link", "✕");
     x.setAttribute("aria-label", `Remove ${id}`);
     x.onclick = () => toggleEye(id);
     const text = h("span", "text");
-    text.append(name, meta);
+    text.append(name, h("span", "meta", `${id} · ${side}`));
     item.append(sw, text, x);
     return item;
   }));
 }
 
 function bindViewer() {
-  $("ex-clear").addEventListener("click", () => { state.eye = []; writeLink(); syncViewer(); });
-  $("ex-close").addEventListener("click", () => { state.eye = []; writeLink(); syncViewer(); });
+  const clear = () => { state.eye = []; state.comps = []; state.cstyle = {}; closePicker(); writeLink(); syncViewer(); };
+  $("ex-clear").addEventListener("click", clear);
+  $("ex-close").addEventListener("click", clear);
   $("ex-views").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b && renderer) setView(b.dataset.v);
@@ -981,30 +1099,90 @@ function bindViewer() {
     dirty = true;
   });
 
+  $("ex-clear-page").addEventListener("click", reset);
+  bindSplit();
+
   $("ex-hide-list").addEventListener("click", () => setListClosed(true));
   $("ex-show-list").addEventListener("click", () => setListClosed(false));
 }
 
+// The divider between the list and the 3D view sets the width of the view.
+// The list keeps at least LIST_MIN pixels; a double-click returns to the default.
+
+const VIEWER_MIN = 320;
+const LIST_MIN   = 420;
+let viewerWidth  = null;
+
+function setViewerWidth(w) {
+  const tab = $("tab-explorer");
+  if (w === null) { viewerWidth = null; tab.style.removeProperty("--ex-viewer-w"); return; }
+  const panel = tab.querySelector(".side-panel").offsetWidth;
+  const max   = Math.max(VIEWER_MIN, tab.clientWidth - panel - LIST_MIN);
+  viewerWidth = Math.round(Math.min(Math.max(w, VIEWER_MIN), max));
+  tab.style.setProperty("--ex-viewer-w", `${viewerWidth}px`);
+  $("ex-split").setAttribute("aria-valuenow", viewerWidth);
+}
+
+function bindSplit() {
+  const split = $("ex-split");
+  split.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    split.classList.add("dragging");
+    document.body.classList.add("ex-resizing");
+    hideTip();
+  });
+  split.addEventListener("pointermove", (e) => {
+    if (!split.hasPointerCapture(e.pointerId)) return;
+    setViewerWidth($("tab-explorer").getBoundingClientRect().right - e.clientX);
+  });
+  const end = (e) => {
+    if (!split.hasPointerCapture(e.pointerId)) return;
+    split.releasePointerCapture(e.pointerId);
+    split.classList.remove("dragging");
+    document.body.classList.remove("ex-resizing");
+  };
+  split.addEventListener("pointerup", end);
+  split.addEventListener("pointercancel", end);
+  split.addEventListener("dblclick", () => setViewerWidth(null));
+  split.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 80 : 24;
+    if (e.key === "ArrowLeft")  { setViewerWidth((viewerWidth ?? viewer.offsetWidth) + step); e.preventDefault(); }
+    if (e.key === "ArrowRight") { setViewerWidth((viewerWidth ?? viewer.offsetWidth) - step); e.preventDefault(); }
+  });
+  // Keep the list its minimum width when the window narrows; a hidden tab has no width to measure
+  window.addEventListener("resize", () => {
+    if (viewerWidth !== null && $("tab-explorer").clientWidth) setViewerWidth(viewerWidth);
+  });
+}
+
 // The list closes only while the 3D view is open, which then takes its place
 function setListClosed(closed) {
-  state.listClosed = closed && state.eye.length > 0;
+  state.listClosed = closed && anyShown();
   $("tab-explorer").classList.toggle("list-closed", state.listClosed);
-  $("ex-hide-list").hidden = !state.eye.length;
+  $("ex-hide-list").hidden = !anyShown();
+  $("ex-split").hidden = !anyShown();
   $("ex-show-list").hidden = !state.listClosed;
   if (state.listClosed) { closeMenu(); hideTip(); }
 }
 
 
 // ---------------------------------------------------------------------------
-// Neuron color picker, as in the anatomy legend
+// Color and opacity picker for a neuron, as in the anatomy legend; for a
+// compartment it sets the opacity only
 
 const picker = $("ex-picker");
-let pickerId = null;
+let pick = null;
+
+const picked    = (kind, id) => pick !== null && pick.kind === kind && pick.id === id;
+const pickColor = () => (pick.kind === "n" ? colorOf(pick.id) : compColorOf(pick.id));
+const pickAlpha = () => (pick.kind === "n" ? alphaOf(pick.id) : compAlphaOf(pick.id));
 
 function syncPicker() {
-  if (pickerId === null) return;
-  const c = colorOf(pickerId).toLowerCase();
-  const a = alphaOf(pickerId);
+  if (pick === null) return;
+  const c = pickColor().toLowerCase();
+  const a = pickAlpha();
   $("ex-picker-color").value = c;
   $("ex-picker-alpha").value = a;
   $("ex-picker-alpha-out").textContent = a.toFixed(2);
@@ -1015,10 +1193,16 @@ function syncPicker() {
   $("ex-picker-swatches").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.c === c));
 }
 
-function openPicker(id, anchor) {
-  pickerId = id;
-  const n = byId.get(id);
-  $("ex-picker-title").textContent = `${n.instLabel || n.typeLabel} · ${id}`;
+function openPicker(target, anchor) {
+  pick = target;
+  if (target.kind === "n") {
+    const n = byId.get(target.id);
+    $("ex-picker-title").textContent = `${n.instLabel || n.typeLabel} · ${target.id}`;
+  } else {
+    $("ex-picker-title").textContent = `${target.id} · Left and right`;
+  }
+  picker.classList.toggle("alpha-only", target.kind === "c");
+  picker.setAttribute("aria-label", target.kind === "c" ? "Compartment opacity" : "Neuron color and opacity");
   const swatches = [...new Set([...NEURON_COLORS, ...palette].map((c) => c.toLowerCase()))].slice(0, 16);
   $("ex-picker-swatches").replaceChildren(...swatches.map((c) => {
     const b = document.createElement("button");
@@ -1031,10 +1215,10 @@ function openPicker(id, anchor) {
   syncPicker();
   picker.hidden = false;
 
-  // Beside the legend entry when it fits, else under it
+  // Beside the legend entry, or beside the panel for the key, when it fits; else under it
   const r  = anchor.getBoundingClientRect();
   const pw = picker.offsetWidth;
-  const item = anchor.closest(".ex-shown-item").getBoundingClientRect();
+  const item = (anchor.closest(".ex-shown-item") || anchor.closest(".side-panel") || anchor).getBoundingClientRect();
   const beside = item.right + pw + 16 <= window.innerWidth;
   const left = beside ? item.right + 8 : r.left;
   const top  = beside ? r.top - 12 : r.bottom + 6;
@@ -1044,15 +1228,16 @@ function openPicker(id, anchor) {
 
 function closePicker() {
   picker.hidden = true;
-  pickerId = null;
+  pick = null;
 }
 
 function restyle(patch) {
-  if (pickerId === null) return;
-  if (patch) state.style[pickerId] = { ...state.style[pickerId], ...patch };
-  else delete state.style[pickerId];
-  applyStyle(pickerId);
-  paintEyes();
+  if (pick === null) return;
+  const store = pick.kind === "n" ? state.style : state.cstyle;
+  if (patch) store[pick.id] = { ...store[pick.id], ...patch };
+  else delete store[pick.id];
+  if (pick.kind === "n") { applyStyle(pick.id); paintEyes(); }
+  else applyCompStyle(pick.id);
   renderShown();
   syncPicker();
   writeLink();
@@ -1069,7 +1254,7 @@ function bindPicker() {
   $("ex-picker-close").addEventListener("click", closePicker);
   $("ex-picker-done").addEventListener("click", closePicker);
   document.addEventListener("pointerdown", (e) => {
-    if (!picker.hidden && !picker.contains(e.target) && !e.target.closest(".ex-shown .swatch-btn")) closePicker();
+    if (!picker.hidden && !picker.contains(e.target) && !e.target.closest(".ex-shown .swatch-btn, .ex-key-sw")) closePicker();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePicker(); });
 }
@@ -1085,13 +1270,34 @@ export async function mount(l) {
   buildIndex(index);
   readLink();
   renderKey();
+  bindKey();
   bindSearch();
   bindTips();
   bindMenu();
   bindViewer();
   bindPicker();
   renderResults();
-  if (state.eye.length) syncViewer();
+  if (anyShown()) syncViewer();
+}
+
+// Back to the starting state, for Clear all on the Lineage Explorer
+export function reset() {
+  if (!index) return;
+  Object.assign(state, { q: "", qk: "", page: 0, eye: [], filters: {}, style: {}, comps: [], cstyle: {},
+                         dot: DOT_SIZE, listClosed: false });
+  input.value = "";
+  writeLink();
+  closeSuggest();
+  closeMenu();
+  closePicker();
+  hideTip();
+  $("ex-dot-size").value = DOT_SIZE;
+  $("ex-dot-size-out").textContent = `${DOT_SIZE}px`;
+  for (const id of ["ex-inputs", "ex-outputs", "ex-brain"]) $(id).checked = true;
+  if (brainMesh) brainMesh.visible = true;
+  freshView = true;
+  renderResults();
+  syncViewer();
 }
 
 export function refresh() {

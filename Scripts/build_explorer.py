@@ -57,7 +57,8 @@ def build_bars(compartments):
 
     A segment is 2 * compartment index, plus 1 when the compartment lies in
     the hemisphere opposite the soma. Segments follow the Level 1 order with
-    the same side before the opposite side.
+    the same side before the opposite side. Compartments without synapses
+    are left out.
 
     """
     syn   = pd.read_parquet(SYNAPSES)
@@ -74,6 +75,7 @@ def build_bars(compartments):
     bars = {}
     for (body, connector), df in syn.groupby(["bodyId", "Connector"]):
         df = df.groupby("segment").Count.sum().sort_index()
+        df = df[df > 0]
         bars.setdefault(int(body), {})[CONNECTORS[connector]] = \
             [int(v) for pair in zip(df.index, df.values) for v in pair]
 

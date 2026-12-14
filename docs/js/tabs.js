@@ -1,13 +1,14 @@
-// Tab switching for the atlas: Anatomy, Neuron Explorer, Compartment
-// Connectivity, Lineage Innervation. The tabs after Anatomy are loaded the
-// first time they are opened.
+// Tab switching for the atlas: Neuron Explorer, Lineage Explorer, Lineage
+// Innervation, Compartment Connectivity. Neuron Explorer is the landing page;
+// each tab is loaded the first time it is opened.
 
-const TABS    = ["anatomy", "explorer", "connectivity", "innervation"];
+const TABS    = ["explorer", "anatomy", "innervation", "connectivity"];
 const VERSION = new URL(import.meta.url).search;
 const $       = (id) => document.getElementById(id);
 
 let matrix   = null;
 let explorer = null;
+let anatomy  = null;
 const mounted = new Set();
 
 
@@ -32,17 +33,18 @@ export function setParams(values) {
 // Tabs
 
 async function show(tab) {
-  if (!TABS.includes(tab)) tab = "anatomy";
+  if (!TABS.includes(tab)) tab = "explorer";
 
   for (const t of TABS) {
     $(`tab-${t}`).hidden = t !== tab;
     document.querySelector(`#tabs [data-tab="${t}"]`).setAttribute("aria-selected", t === tab);
   }
-  setParams({ tab: tab === "anatomy" ? null : tab });
+  setParams({ tab: tab === "explorer" ? null : tab });
 
   if (tab === "anatomy") {
-    // The 3D canvas measures itself on resize; it had no size while hidden
-    window.dispatchEvent(new Event("resize"));
+    // Loaded once the view is shown, so its 3D canvas has a size to measure
+    if (!anatomy) anatomy = import(`./app.js${VERSION}`);
+    else window.dispatchEvent(new Event("resize"));
     return;
   }
 
@@ -103,7 +105,19 @@ matchMedia("(max-width: 1024px)").addEventListener("change", () => setDrawer(fal
 $("tabs").addEventListener("click", () => setDrawer(false));
 
 
+// Clear all on the Lineage Explorer resets every tab: the link drops their
+// keys, and the tabs already opened return to their starting state
+
+const OTHER_KEYS = ["q", "qk", "xf", "eye", "ecs", "ecp", "lvl", "lin", "ilvl", "ireg"];
+
+window.addEventListener("atlas:clear-all", () => {
+  setParams(Object.fromEntries(OTHER_KEYS.map((k) => [k, null])));
+  explorer?.reset();
+  matrix?.reset();
+});
+
+
 // A pasted link that only changes the #... part reloads the whole view
 window.addEventListener("hashchange", () => location.reload());
 
-show(getParam("tab") || "anatomy");
+show(getParam("tab") || "explorer");

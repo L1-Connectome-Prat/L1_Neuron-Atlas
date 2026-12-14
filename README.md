@@ -2,7 +2,7 @@
 
 This repository hosts a browser atlas of the first-instar *Drosophila* larval (L1) connectome. It draws the differentiated (Diff) and small undifferentiated (SU) neurons and tracts of [L1_Skeletons](https://github.com/KandimallaPrat/L1_Skeletons), the compartments of [L1_Compartment-Atlas](https://github.com/L1-Connectome-Prat/L1_Compartment-Atlas), the classes and types of [L1_Neuron-Typing](https://github.com/L1-Connectome-Prat/L1_Neuron-Typing), and the compartment connectivity and lineage innervation of [L1_Compartment-Connectivity](https://github.com/L1-Connectome-Prat/L1_Compartment-Connectivity), all in symmetrized space. The data and the definitions behind them are described in those repositories.
 
-The atlas is published at **https://l1-connectome-prat.github.io/L1_Neuron-Atlas/** and runs in any current browser without installation. One address serves all four views: Anatomy, Neuron Explorer, Compartment Connectivity, and Lineage Innervation.
+The atlas is published at **https://l1-connectome-prat.github.io/L1_Neuron-Atlas/** and runs in any current browser without installation. One address serves all four views: Neuron Explorer, Lineage Explorer, Lineage Innervation, and Compartment Connectivity. The atlas opens on the Neuron Explorer.
 
 ## Aim
 
@@ -10,7 +10,7 @@ The typing analysis divides each lineage into classes and types, and its per-lin
 
 ## The Viewer
 
-### Anatomy
+### Lineage Explorer
 
 **Neurons.** One lineage is shown at a time. The hemisphere control restricts the view to the left side, the right side, or both, and the neuron control selects Diff neurons, SU neurons, or both. The view is rotated by dragging, panned by right-dragging, and zoomed by scrolling.
 
@@ -28,7 +28,7 @@ The typing analysis divides each lineage into classes and types, and its per-lin
 
 **Rows.** Each row gives the bodyId, lineage, hemisphere, class, type, instance, and moniker of one neuron, and two thin bars. The upper bar divides the neuron's inputs (PSDs) among the Level 1 compartments and the lower bar its outputs (T-bars), in the atlas palette, with the ipsilateral part of each compartment in full color followed by the contralateral part in a lighter tint. Hovering a segment reports its share of the inputs or outputs. The bars are computed from the Level 1 synapse counts of L1_Neuron-Typing, which hold no SU neurons.
 
-**3D view.** The eye of a row adds the neuron to a 3D view beside the list, drawn over the Brain Mesh with its input and output sites as dots whose size is set by a slider. The sites are the synapse nodes of the skeleton, and their number can differ slightly from the counts behind the bars. Synapse sites are drawn only in this view. The color bar of a neuron in the 3D legend opens the same color and opacity picker as the anatomy legend. Closing the list gives the 3D view the full width, and a new search brings the list back.
+**3D view.** The eye of a row adds the neuron to a 3D view beside the list, drawn over the Brain Mesh with its input and output sites as dots whose size is set by a slider. The sites are the synapse nodes of the skeleton, and their number can differ slightly from the counts behind the bars. Synapse sites are drawn only in this view. The color bar of a neuron in the 3D legend opens the same color and opacity picker as the anatomy legend. The name of a Level 1 compartment in the key adds its left and right sides to the 3D view in their atlas color, and its color square sets their opacity. The bars keep the atlas colors. Dragging the line between the list and the 3D view sets their widths, and a double-click on it restores the default. Closing the list gives the 3D view the full width, and a new search brings the list back. **Clear** at the foot of the panel returns this view to its starting state.
 
 ### Compartment Connectivity
 
@@ -40,7 +40,7 @@ The input (PSD) and output (TBar) fractions of Figure 3 are drawn as the figure'
 
 ### Export and Sharing
 
-The anatomy view is exported as a PNG or an SVG. In the SVG the neurons are vector paths grouped by type or class over a raster of the compartments. The address records the state of the atlas, including the open view, the connectivity and innervation levels, and a kept lineage, so a copied link reopens the same view. **Copy link** copies it from the anatomy view. **Clear all** returns the anatomy view to its starting state.
+The anatomy view is exported as a PNG or an SVG. In the SVG the neurons are vector paths grouped by type or class over a raster of the compartments. The address records the state of the atlas, including the open view, the connectivity and innervation levels, and a kept lineage, so a copied link reopens the same view. **Copy link** copies it from the anatomy view. **Clear all** returns every view to its starting state: the search, column filters, and 3D view of the Neuron Explorer, the levels and kept lineage of the heatmaps, and the anatomy view.
 
 ## Work in Progress
 
@@ -50,7 +50,7 @@ The Compartment Connectivity and Lineage Innervation views are first versions of
 
 The build scripts read the companion repositories through the `PROJECTS_HOME` environment variable and write the files the atlas loads into `docs/data/`. The compiled files are committed, so the atlas can be republished without rerunning any build.
 
-**Anatomy.** `Scripts/build_atlas.py` transforms every skeleton, tract, and compartment from `PK_L1CNS` to `PK_L1CNSsym` and writes them at full resolution. suNB and Dev neurons are left out. The full build runs from the repository root.
+**Lineage Explorer.** `Scripts/build_atlas.py` transforms every skeleton, tract, and compartment from `PK_L1CNS` to `PK_L1CNSsym` and writes them at full resolution. suNB and Dev neurons are left out. The full build runs from the repository root.
 
 ```bash
 python Scripts/build_atlas.py

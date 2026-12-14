@@ -1124,7 +1124,7 @@ function scheduleHash() {
 }
 
 // Keys owned by the other tabs, carried over when this tab writes the link
-const SHARED_KEYS = ["tab", "lvl", "lin", "ilvl", "ireg", "q", "qk", "xf", "eye", "ecs"];
+const SHARED_KEYS = ["tab", "lvl", "lin", "ilvl", "ireg", "q", "qk", "xf", "eye", "ecs", "ecp"];
 
 function writeHash() {
   const p   = new URLSearchParams();
@@ -1338,6 +1338,8 @@ function bindControls() {
     syncCompartments();
     loadNeurons();
     setView("frontal");
+    // The other tabs reset too (tabs.js)
+    window.dispatchEvent(new Event("atlas:clear-all"));
   });
 }
 
