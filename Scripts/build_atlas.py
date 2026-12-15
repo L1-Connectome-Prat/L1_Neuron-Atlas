@@ -386,8 +386,8 @@ def update_tracts():
 
 def update_groups():
     """
-    Re-read the SWC metadata and rewrite each lineage's instances and groups.
-    No geometry is rebuilt.
+    Re-read the SWC metadata and rewrite each lineage's names, acronyms,
+    instances, and groups. No geometry is rebuilt.
 
     """
     for path in sorted(glob.glob(f"{OUTPUT_DIR}/lineages/*.json")):
@@ -406,6 +406,10 @@ def update_groups():
             m = meta.get((n["category"], n["hemisphere"], n["id"]))
             missing += m is None
             n["instance"] = parse_instance(m.get("instance")) if m else None
+            # Monikers live in the name, so a moniker edit needs no geometry rebuild
+            if m:
+                n["acronym"] = clean(m.get("acronym"))
+                n["name"]    = m.get("name", m["id"])
 
         neurons = info.pop("neurons")
         info.update(build_groups(info["name"], neurons))

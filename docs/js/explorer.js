@@ -396,7 +396,8 @@ function row(n) {
     const box = h("div", "ex-bars");
     box.append(bar(n, "inputs"), bar(n, "outputs"));
     bars.append(box);
-  } else {
+  } else if (n.cat !== "S") {
+    // SU neurons are left blank; only Diff neurons say their data is missing
     bars.append(h("span", "ex-nodata", "No synapse data"));
   }
   tr.append(bars);

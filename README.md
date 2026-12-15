@@ -66,7 +66,7 @@ python Scripts/build_atlas.py --context-only
 python Scripts/build_atlas.py --tracts-only
 ```
 
-A third partial build rereads the skeleton metadata and rewrites the instance of every neuron and the type, instance, and class labels of every lineage, without rebuilding any geometry.
+A third partial build rereads the skeleton metadata and rewrites the name, acronym, and instance of every neuron and the type, instance, and class labels of every lineage, without rebuilding any geometry. After a moniker is added to `L1_NeuronInformation_PK.csv` and to the neuron's SWC metadata, this build followed by `build_explorer.py` updates the atlas.
 
 ```bash
 python Scripts/build_atlas.py --groups-only
